@@ -192,20 +192,50 @@
 
     const total = track.querySelectorAll('img').length;
     let currentIndex = 0;
+    let animFrame = null;
 
     function updateCounter(index) {
       currentIndex = Math.max(0, Math.min(total - 1, index));
       if (counter) counter.textContent = `${currentIndex + 1}/${total}`;
     }
 
+    function animateScrollTo(targetLeft, duration = 320) {
+      if (animFrame) cancelAnimationFrame(animFrame);
+      const startLeft = track.scrollLeft;
+      const distance = targetLeft - startLeft;
+      if (Math.abs(distance) < 1) {
+        track.classList.remove('dragging');
+        return;
+      }
+
+      const startTime = performance.now();
+      track.classList.add('dragging'); // evita snap abrupto durante a transição
+
+      function step(now) {
+        const progress = Math.min(1, (now - startTime) / duration);
+        // ease-out cubic suave
+        const eased = 1 - Math.pow(1 - progress, 3);
+        track.scrollLeft = startLeft + distance * eased;
+
+        if (progress < 1) {
+          animFrame = requestAnimationFrame(step);
+        } else {
+          animFrame = null;
+          track.classList.remove('dragging');
+        }
+      }
+
+      animFrame = requestAnimationFrame(step);
+    }
+
     function scrollToSlide(index) {
       const target = Math.max(0, Math.min(total - 1, index));
-      track.scrollTo({ left: track.clientWidth * target, behavior: 'smooth' });
       updateCounter(target);
+      animateScrollTo(track.clientWidth * target, 320);
     }
 
     track.addEventListener('scroll', () => {
-      if (!track.clientWidth) return;
+      if (!track.clientWidth || isDragging || animFrame) return;
       updateCounter(Math.round(track.scrollLeft / track.clientWidth));
     });
 
@@ -216,12 +246,18 @@
     let isDragging = false;
     let startX = 0;
     let startScrollLeft = 0;
+    let dragStartIndex = 0;
 
     track.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
+      if (animFrame) {
+        cancelAnimationFrame(animFrame);
+        animFrame = null;
+      }
       isDragging = true;
       startX = e.pageX;
       startScrollLeft = track.scrollLeft;
+      dragStartIndex = Math.round(track.scrollLeft / track.clientWidth);
       track.classList.add('dragging');
     });
 
@@ -235,15 +271,14 @@
     function finishDrag(e) {
       if (!isDragging) return;
       isDragging = false;
-      track.classList.remove('dragging');
       const dx = e.pageX - startX;
       const threshold = Math.min(60, track.clientWidth * 0.15);
       if (dx < -threshold) {
-        scrollToSlide(currentIndex + 1);
+        scrollToSlide(dragStartIndex + 1);
       } else if (dx > threshold) {
-        scrollToSlide(currentIndex - 1);
+        scrollToSlide(dragStartIndex - 1);
       } else {
-        scrollToSlide(currentIndex);
+        scrollToSlide(dragStartIndex);
       }
     }
 
